@@ -36,17 +36,19 @@ DESKTOP="/usr/local/share/wayland-sessions/niri.desktop"
 # speaks ext-idle-notify-v1, which niri implements.
 # The shell also calls jq, qalc (libqalculate), playerctl, pactl (pulseaudio) and
 # pavucontrol. noto-emoji gives the emoji picker colour glyphs. The QML names its
-# fonts: JetBrainsMono, Symbols and GeistMono Nerd Font, and Archivo / Archivo
-# Black on the lock screen, which only google-fonts ships.
+# fonts: JetBrainsMono, Symbols, GeistMono and NotoSans Nerd Font (the Capsule
+# styles), and Archivo / Archivo Black on the lock screen, which only google-fonts
+# ships.
 # ponytail: google-fonts is 1.1 GiB for two Archivo files; drop it and copy those
 # two TTFs to ~/.local/share/fonts if the size matters.
 # grim/slurp are for scripted captures -- the screenshot keybinds run ~/bin/shot,
 # which uses niri's built-in actions and satty. cliphist and wl-clipboard back the
-# clipboard history.
+# clipboard history. vips makes the wallpaper switcher's small copies (wallpaper thumbs).
 PKGS="niri seatd sddm dbus cage quickshell python3 xwayland-satellite adwaita-icon-theme
       unix-selfauth-helper hypridle grim slurp satty cliphist wl-clipboard kitty thunar
       wf-recorder jq libqalculate playerctl pulseaudio pavucontrol noto-emoji
-      nerd-fonts-jetbrainsmono nerd-fonts-symbols nerd-fonts-geistmono google-fonts"
+      nerd-fonts-jetbrainsmono nerd-fonts-symbols nerd-fonts-geistmono nerd-fonts-noto
+      google-fonts vips"
 
 missing=""
 for p in $PKGS; do

@@ -5,6 +5,8 @@ case "$*" in
     poweroff) flag=-p ;;
     # the night light here is gammastep (no sunsetr package), started and stopped by qs-nightlight
     "--user is-active sunsetr.service") pgrep -qx gammastep && echo active || { echo inactive; exit 3; }; exit ;;
+    # no unit here; qs-lock's lockf carries the locker's command line for as long as it runs
+    "--user is-active --quiet qs-lock.service") exec pgrep -qf "quickshell -p $HOME/.config/quickshell/desktop/lock.qml" ;;
     *) echo "qs-systemctl: unsupported: $*" >&2; exit 1 ;;
 esac
 # no tty under execDetached, so this needs the nopass rules for /sbin/shutdown in doas.conf

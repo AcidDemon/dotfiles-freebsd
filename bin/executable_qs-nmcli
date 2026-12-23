@@ -1,0 +1,41 @@
+#!/bin/sh
+# freebsd: the two nmcli queries Net.qml makes, answered from route, ifconfig, resolv.conf and qs-net
+#   -t -f GENERAL.DEVICE,... device show       the uplink and the wlan interface
+#   -t -e no -f IN-USE,DEVICE,FREQ,SIGNAL,SSID device wifi list   the joined network
+set -u
+w=$(ifconfig -g wlan 2>/dev/null | head -n1)
+route=$(route -n get -inet default 2>/dev/null)
+up=$(printf '%s\n' "$route" | awk '$1 == "interface:" { print $2 }')
+gw=$(printf '%s\n' "$route" | awk '$1 == "gateway:" { print $2 }')
+# "ssid AN-VA channel 6 (2437 MHz 11g ht/20) bssid ...", only while associated
+ssid() { ifconfig "$1" 2>/dev/null | awk '$1 == "ssid" { s = $0; sub(/^[[:space:]]*ssid /, "", s); sub(/ channel .*/, "", s) } /status: associated/ { print s }'; }
+case "$*" in
+*"device show")
+    for i in $(printf '%s\n' "$up" "$w" | awk 'NF && !seen[$0]++'); do
+        echo "GENERAL.DEVICE:$i"
+        if [ "$i" = "$w" ]; then
+            echo "GENERAL.TYPE:wifi"
+            echo "GENERAL.CONNECTION:$(ssid "$i")"
+        else
+            echo "GENERAL.TYPE:ethernet"
+            echo "GENERAL.CONNECTION:$i"
+        fi
+        ifconfig -f inet:cidr,inet6:cidr "$i" 2>/dev/null | awk '
+            $1 == "inet" { print "IP4.ADDRESS[" ++n4 "]:" $2 }
+            $1 == "inet6" && $2 !~ /^fe80/ { print "IP6.ADDRESS[" ++n6 "]:" $2 }'
+        if [ "$i" = "$up" ]; then
+            echo "IP4.GATEWAY:$gw"
+            echo "IP4.ROUTE[1]:dst = 0.0.0.0/0, nh = $gw, mt = 0"
+            awk '$1 == "nameserver" { print "IP4.DNS[" ++n "]:" $2 }' /etc/resolv.conf
+        fi
+    done
+    ;;
+*"wifi list"*)
+    [ -n "$w" ] || exit 0
+    s=$(ssid "$w"); [ -n "$s" ] || exit 0
+    mhz=$(ifconfig "$w" 2>/dev/null | sed -n 's/.* channel [0-9]* (\([0-9]*\) MHz.*/\1/p' | head -n1)
+    signal=$("$HOME/bin/qs-net" | sed -n 's/^strength=//p')
+    echo "*:$w:${mhz:-0}:${signal:-0}:$s"
+    ;;
+*) echo "qs-nmcli: unsupported: $*" >&2; exit 1 ;;
+esac

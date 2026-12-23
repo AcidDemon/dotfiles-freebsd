@@ -43,10 +43,10 @@ in them is the old waybar.
 ### The shell
 
 `quickshell -c desktop`, started by niri, runs the bar, the launcher, the
-notification centre and its popups, the volume and brightness OSD, the power menu
-and the theme and wallpaper switcher. The lock screen is a separate process,
-started by `qs-lock`, so restarting the shell cannot unlock the session. The QML
-in `private_dot_config/private_quickshell/private_desktop/` is a fork of
+notification centre and its popups, the volume and brightness OSD, the power menu,
+the theme and wallpaper switcher and the Style Machine. The lock screen is a separate
+process, started by `qs-lock`, so restarting the shell cannot unlock the session.
+The QML in `private_dot_config/private_quickshell/private_desktop/` is a fork of
 `nixfiles/modules/desktop/quickshell/config`. Every place where it differs is
 marked `// freebsd:`, so changes in nixfiles can be merged by hand. `ponytail:`
 marks known shortcuts.
@@ -69,6 +69,7 @@ The fork differs where FreeBSD lacks the Linux piece:
 | `Mod+D`, `Mod+Y`, `Mod+Period`, `Mod+Comma` | launcher: apps, clipboard, emoji, calculator. Windows is a tab in it |
 | `Mod+N`, `Mod+W` | notification centre, do not disturb |
 | `Mod+Shift+W` | theme and wallpaper switcher |
+| `Mod+Shift+S` | Style Machine (`qs-styles`) |
 | `Mod+Escape`, `Super+Alt+L` | lock |
 | volume, mic and brightness keys, `Mod+Shift+M` | change the level, then show the OSD (`qs-osd`) |
 
@@ -79,10 +80,26 @@ next start finds no niri and ends the supervisor, so a logout leaves nothing beh
 `pkill -f 'daemon: quickshell-desktop'` stops it for good. Do not use
 `pkill quickshell`: it also kills the lock screen.
 
-`run_onchange_after_build-quickshell-shaders.sh.tmpl` compiles the switcher's
-shaders with `qsb` whenever their sources change. The JS has tests:
-`node private_dot_config/private_quickshell/.tests/parse-check.js` and
-`node private_dot_config/private_quickshell/.tests/ring.test.mjs`.
+`run_onchange_after_build-quickshell-shaders.sh.tmpl` compiles the shaders of the
+switcher, the Style Machine and the Launchpad lock screen with `qsb` whenever their
+sources change. The JS has tests in `private_dot_config/private_quickshell/.tests/`,
+one file each, run with `node`:
+`for t in private_dot_config/private_quickshell/.tests/*; do node "$t" || break; done`.
+
+### The Style Machine
+
+The bar, the launcher, the notifications, the lock screen and the power menu each
+come in several styles, grouped into families (Classic, Capsule, Launchpad, Orrery,
+Sidecar, Chamfer). The Style Machine (`Mod+Shift+S`, or `qs-styles`) shows one
+wheel per part. Arrows or `hjkl` turn every wheel to the next family, `1`-`6` jump
+to one, `Tab` selects a single wheel and `F` holds it. `Space` spins to a random
+family, `Shift+Space` to a random mix, `Return` keeps the result and `Escape` drops
+it. `T` lets a spin change the theme too, `D` spins once a day when the shell
+starts, and `qs-styles spin` spins at once. The choices live in
+`~/.local/state/quickshell/by-shell/<id>/` (`bar-style.json`,
+`launcher-style.json`, `notifications.json`, `style-machine.json`); the lock screen
+and power menu styles in `~/.local/state/quickshell/session-style.json`, because the
+lock screen is a shell of its own.
 
 ### Themes and wallpapers
 
@@ -93,13 +110,13 @@ lists them too. The active id is in `~/.local/state/theming/current`. With no
 state file, everything renders Catppuccin Mocha.
 
 A file is themed when its chezmoi template calls `includeTemplate "theme"`.
-`theme-switch` finds those templates itself and re-renders them with
-`THEME_ID=<id> chezmoi apply --force`. It then writes
-`~/.local/state/theming/palette.json` and `current`, reloads kitty, tmux and GTK, and
-sets a wallpaper from the new theme's pool. Quickshell and neovim pick up the change
-on their own. Zen picks it up on its next start, through the root-owned
-`/usr/local/sbin/zen-theme-sync`. To preview a theme without switching, run for
-example `THEME_ID=nord chezmoi cat ~/.config/kitty/theme.conf`.
+`theme-switch` first writes `~/.local/state/theming/palette.json` and `current`,
+which Quickshell and neovim pick up on their own, and sets a wallpaper from the new
+theme's pool. Then it finds the themed templates itself, re-renders them with
+`THEME_ID=<id> chezmoi apply --force` and reloads kitty, tmux and GTK. A failure
+shows chezmoi's error in a notification. Zen picks up the new theme on its next
+start, through the root-owned `/usr/local/sbin/zen-theme-sync`. To preview a theme
+without switching, run for example `THEME_ID=nord chezmoi cat ~/.config/kitty/theme.conf`.
 `run_onchange_after_write-palette.sh.tmpl` writes `palette.json` on `chezmoi apply`
 as well, as NixOS does on activation: on the first apply, and after every change to
 `themes.json`.
@@ -281,7 +298,7 @@ out of escalation entirely. Check with `doas doas -C /usr/local/etc/doas.conf`.
 | `bin/executable_qs-*` | the scripts between the shell and FreeBSD: sysctl, pactl, ifconfig, doas |
 | `bin/executable_theme-switch`, `bin/executable_wallpaper` | theme and wallpaper switching |
 | `private_dot_config/private_theming/private_themes.json`, `.chezmoitemplates/theme` | the theme data, and the partial every themed template includes |
-| `run_onchange_after_build-quickshell-shaders.sh.tmpl` | compiles the switcher shaders |
+| `run_onchange_after_build-quickshell-shaders.sh.tmpl` | compiles the shell's shaders |
 | `run_onchange_after_kvantum-recolour.sh.tmpl` | builds a Kvantum theme for each base16 theme |
 | `run_onchange_after_write-palette.sh.tmpl` | writes `~/.local/state/theming/palette.json` for the active theme |
 | `.chezmoiremove` | live targets of removed sources (waybar, swaync, rofi, hyprlock, …) that `chezmoi apply` deletes |

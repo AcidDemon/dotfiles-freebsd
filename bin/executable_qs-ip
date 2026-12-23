@@ -1,0 +1,17 @@
+#!/bin/sh
+# freebsd: "ip -j -d addr show" for Vpn.qml, only the links Parse.tunnels keeps: the wg(4) interfaces and tailscale0
+set -u
+ts=$(ifconfig tailscale0 >/dev/null 2>&1 && echo tailscale0)
+first=1
+printf '['
+for i in $(ifconfig -g wg 2>/dev/null) $ts; do
+    [ $first = 1 ] || printf ','
+    first=0
+    if [ "$i" = tailscale0 ]; then kind=tun; else kind=wireguard; fi
+    printf '{"ifname":"%s","linkinfo":{"info_kind":"%s"},"addr_info":[' "$i" "$kind"
+    ifconfig -f inet:cidr,inet6:cidr "$i" 2>/dev/null | awk '
+        $1 == "inet" || $1 == "inet6" { split($2, a, "/"); scope = a[1] ~ /^fe80/ ? "link" : "global"; sub(/%.*/, "", a[1])
+            printf "%s{\"family\":\"%s\",\"local\":\"%s\",\"prefixlen\":%d,\"scope\":\"%s\"}", s, $1, a[1], a[2], scope; s = "," }'
+    printf ']}'
+done
+echo ']'

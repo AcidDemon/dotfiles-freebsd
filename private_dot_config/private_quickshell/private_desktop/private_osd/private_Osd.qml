@@ -61,6 +61,14 @@ Scope {
         onTriggered: root.loaded = false
     }
 
+    IpcHandler {
+        target: "osd"
+
+        function popup(kind: string): void {
+            root.show(kind);
+        }
+    }
+
     // freebsd: no /sys/class/leds and evdev is root-only, so the root kbdleds service publishes
     // the two LED bits (../.system/kbdleds, installed by hand); it also covers hotplug, so no udevadm rescan
     Led {
@@ -85,14 +93,6 @@ Scope {
         onTriggered: {
             capsLed.reload();
             numLed.reload();
-        }
-    }
-
-    IpcHandler {
-        target: "osd"
-
-        function popup(kind: string): void {
-            root.show(kind);
         }
     }
 

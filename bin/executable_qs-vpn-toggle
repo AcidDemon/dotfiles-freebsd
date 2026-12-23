@@ -29,7 +29,7 @@ if [ -n "$name" ]; then
     exit
 fi
 
-# same test as qs-vpn, so the tile and the toggle never disagree
+# same test as Vpn.qml (an IPv4 address on tailscale0), so the tile and the toggle never disagree
 if ifconfig tailscale0 2>/dev/null | grep -q '^[[:space:]]*inet '; then set -- down; else set -- up; fi
 # "tailscale up" blocks forever on a node that needs a login, so give up after 15 s
 out=$(timeout 15 tailscale "$1" 2>&1)

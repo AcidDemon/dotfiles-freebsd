@@ -9,6 +9,7 @@ import qs.theme
 PanelWindow {
     id: root
 
+    required property ShellScreen modelData
     property int focusIndex: -1
     // both directions animate, so moving between tiles shows one shrinking while the next grows
     readonly property int motion: 380
@@ -33,6 +34,7 @@ PanelWindow {
         Power.run(name);
     }
 
+    screen: modelData
     anchors {
         top: true
         bottom: true
@@ -83,9 +85,9 @@ PanelWindow {
                 property real inset: hovered ? 0 : 50
                 property real corner: hovered ? 36 : 0
 
-                // whole pixels, fractional tile edges showed as seams
-                width: Math.round((index + 1) * parent.width / root.actions.length) - Math.round(index * parent.width / root.actions.length)
-                height: parent.height
+                // whole pixels, fractional tile edges showed as seams; no parent while a closing menu is torn down
+                width: parent ? Math.round((index + 1) * parent.width / root.actions.length) - Math.round(index * parent.width / root.actions.length) : 0
+                height: parent?.height ?? 0
 
                 Item {
                     anchors.fill: parent
@@ -105,7 +107,8 @@ PanelWindow {
                     bottomLeftRadius: cell.first ? 36 : cell.corner
                     topRightRadius: cell.last ? 36 : cell.corner
                     bottomRightRadius: cell.last ? 36 : cell.corner
-                    color: cell.hovered ? Qt.alpha(root.accent, 0.45)
+                    // freebsd: Qt 6.11 runs this once more after root is gone when the menu closes
+                    color: !root ? "transparent" : cell.hovered ? Qt.alpha(root.accent, 0.45)
                         : root.focusIndex === cell.index ? Qt.alpha(Base16.base02, 0.92)
                         : Qt.alpha(root.tile, 0.88)
 

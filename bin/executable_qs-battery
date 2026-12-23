@@ -12,12 +12,18 @@ elif [ "$life" -ge 100 ]; then status=Full
 elif [ "$(sysctl -n hw.acpi.acline 2>/dev/null)" = 1 ]; then status="Not charging"
 else status=Unknown
 fi
-# mAh and mA, or mWh and mW: Parse.battery only takes ratios
+# mAh, mA and mV, or mWh and mW, as sysfs gives them: µAh, µA and µV, or µWh and µW
 info=$(acpiconf -i 0 2>/dev/null)
 field() { printf '%s\n' "$info" | awk -F':[[:space:]]*' -v k="$1" '$1 == k { print $2 + 0; exit }'; }
+case $info in *mWh*) e=ENERGY p=POWER ;; *) e=CHARGE p=CURRENT ;; esac
 full=$(field "Last full capacity")
+rate=$(field "Present rate")
+dv=$(field "Design voltage")
+mv=$(field "Present voltage")
 echo "POWER_SUPPLY_STATUS=$status"
 echo "POWER_SUPPLY_CAPACITY=$life"
-echo "POWER_SUPPLY_CHARGE_FULL=${full:-0}"
-echo "POWER_SUPPLY_CHARGE_NOW=$((life * ${full:-0} / 100))"
-echo "POWER_SUPPLY_CURRENT_NOW=$(field "Present rate")"
+echo "POWER_SUPPLY_${e}_FULL=$((${full:-0} * 1000))"
+echo "POWER_SUPPLY_${e}_NOW=$((life * ${full:-0} * 10))"
+echo "POWER_SUPPLY_${p}_NOW=$((${rate:-0} * 1000))"
+echo "POWER_SUPPLY_VOLTAGE_MIN_DESIGN=$((${dv:-0} * 1000))"
+echo "POWER_SUPPLY_VOLTAGE_NOW=$((${mv:-0} * 1000))"

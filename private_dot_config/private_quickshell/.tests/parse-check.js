@@ -17,62 +17,149 @@ assert.strictEqual(iconFor(100, icons), "c");
 const before = cpuSamples("cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 50 0 50 400 0\ncpu1 50 0 50 400 0\nintr 1 2\nctxt 3");
 const after = cpuSamples("cpu  150 0 150 850 50 0 0 0 0 0\ncpu0 100 0 100 400 0\ncpu1 50 0 50 450 50\nintr 1 2\nctxt 3");
 assert.deepStrictEqual(cpuUsage(before, after), [
-    { name: "cpu", percent: 50 },
-    { name: "cpu0", percent: 100 },
-    { name: "cpu1", percent: 0 },
+    { name: "cpu", percent: 50, iowait: 25, system: 25, user: 25 },
+    { name: "cpu0", percent: 100, iowait: 0, system: 50, user: 50 },
+    { name: "cpu1", percent: 0, iowait: 50, system: 0, user: 0 },
 ]);
-assert.strictEqual(cpuUsage(after, after)[0].percent, 0);
-assert.strictEqual(
-    cpuTooltip(cpuUsage(before, after), 2.5),
-    "Total: 50%   ·   load 2.50\nCore0: 100%\nCore1: 0%",
-);
+assert.deepStrictEqual(cpuUsage(after, after)[0], { name: "cpu", percent: 0, iowait: 0, system: 0, user: 0 });
+// nice counts as user; irq, softirq and steal as system; iowait stays out of the busy percent
+const parts = cpuUsage(cpuSamples("cpu  0 0 0 0 0 0 0 0"), cpuSamples("cpu  10 10 10 40 10 5 5 10"))[0];
+assert.deepStrictEqual(parts, { name: "cpu", percent: 50, iowait: 10, system: 30, user: 20 });
+// a per-core iowait counter that stepped back reads as none
+assert.strictEqual(cpuUsage(cpuSamples("cpu0 0 0 0 0 10"), cpuSamples("cpu0 10 0 0 90 5"))[0].iowait, 0);
 
 const mem = memInfo("MemTotal: 2097152 kB\nMemFree: 1 kB\nMemAvailable: 1048576 kB\nSwapTotal: 1048576 kB\nSwapFree: 524288 kB\n");
-assert.deepStrictEqual([mem.totalG, mem.usedG, mem.pct, mem.swapUsedG, mem.swapPct], [2, 1, 50, 0.5, 50]);
+assert.deepStrictEqual([mem.totalG, mem.usedG, mem.pct, mem.swapUsedG, mem.swapPct, mem.swapTotalG], [2, 1, 50, 0.5, 50, 1]);
 assert.strictEqual(memInfo("").usedG, 0);
-const withArc = memInfo("MemTotal: 2097152 kB\nMemAvailable: 524288 kB\n", "name type data\nc_min 4 1\nsize 4 536870912\n");
-assert.strictEqual(withArc.usedG, 1);
+const withArc = memInfo("MemTotal: 2097152 kB\nMemFree: 262144 kB\nMemAvailable: 524288 kB\n", "name type data\nc_min 4 1\nsize 4 536870912\n");
+assert.deepStrictEqual([withArc.usedG, withArc.arcG, withArc.cacheG, withArc.freeG, withArc.availG], [1, 0.5, 0.25, 0.25, 1]);
+assert.strictEqual(withArc.usedG + withArc.arcG + withArc.cacheG + withArc.freeG, withArc.totalG);
+assert.strictEqual(memInfo("MemFree: 2 kB\nMemAvailable: 1 kB\n").cacheG, 0);
 
 const discharging = battery("POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=49\nPOWER_SUPPLY_ENERGY_NOW=30000000\nPOWER_SUPPLY_ENERGY_FULL=60000000\nPOWER_SUPPLY_POWER_NOW=20000000\n");
-assert.deepStrictEqual(discharging, { status: "Discharging", capacity: 49, timeTo: "Empty in 1 h 30 min" });
+// freebsd: no full-at = 95 scaling, see battery()
+assert.deepStrictEqual(discharging, { status: "Discharging", capacity: 49, timeTo: "Empty in 1 h 30 min", watts: 20, energyNow: 30, energyFull: 60 });
 const charging = battery("POWER_SUPPLY_STATUS=Charging\nPOWER_SUPPLY_CAPACITY=50\nPOWER_SUPPLY_CHARGE_NOW=1000\nPOWER_SUPPLY_CHARGE_FULL=2000\nPOWER_SUPPLY_CURRENT_NOW=2000\n");
 assert.strictEqual(charging.timeTo, "Full in 0 h 30 min");
+// charge in µAh at the design voltage, power from current and voltage now
+const byCharge = battery("POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CHARGE_NOW=2000000\nPOWER_SUPPLY_CHARGE_FULL=4000000\nPOWER_SUPPLY_CURRENT_NOW=-1000000\nPOWER_SUPPLY_VOLTAGE_NOW=12000000\nPOWER_SUPPLY_VOLTAGE_MIN_DESIGN=11000000\n");
+assert.deepStrictEqual([byCharge.watts, byCharge.energyNow, byCharge.energyFull], [12, 22, 44]);
 assert.strictEqual(battery("POWER_SUPPLY_STATUS=Full\nPOWER_SUPPLY_CAPACITY=99\n").capacity, 99);
 assert.strictEqual(battery(""), null);
 const atLimit = battery("POWER_SUPPLY_STATUS=Not charging\nPOWER_SUPPLY_POWER_NOW=0\nPOWER_SUPPLY_ENERGY_NOW=33080000\nPOWER_SUPPLY_ENERGY_FULL=67200000\nPOWER_SUPPLY_CAPACITY=49\n");
-assert.deepStrictEqual(atLimit, { status: "Not charging", capacity: 49, timeTo: "Plugged" });
+assert.deepStrictEqual(atLimit, { status: "Not charging", capacity: 49, timeTo: "Plugged", watts: 0, energyNow: 33.08, energyFull: 67.2 });
 
 assert.deepStrictEqual(backlight("intel_backlight,backlight,30720,41%,75000\n"), { device: "intel_backlight", percent: 41 });
 assert.strictEqual(backlight(""), null);
-assert.strictEqual(ipv4("2: eth1    inet 192.168.1.5/24 brd 192.168.1.255 scope global"), "192.168.1.5/24");
+const counters = netDev("Inter-|   Receive |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes\n    lo: 100 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0\n  eth1:3000 9 0 0 0 0 0 0 600 4 0 0 0 0 0 0\n");
+assert.deepStrictEqual(counters, { lo: { rx: 100, tx: 100 }, eth1: { rx: 3000, tx: 600 } });
+assert.deepStrictEqual(netRates({ eth1: { rx: 0, tx: 900 } }, counters, 3), { lo: { down: 0, up: 0 }, eth1: { down: 1000, up: 0 } });
+assert.deepStrictEqual(netRates({}, counters, 0).eth1, { down: 0, up: 0 });
+
+const nm = nmDevices([
+    "GENERAL.DEVICE:eth1", "GENERAL.TYPE:ethernet", "GENERAL.CONNECTION:Wired connection 3", "CAPABILITIES.SPEED:1000 Mb/s",
+    "IP4.ADDRESS[1]:192.0.2.2/30", "IP4.GATEWAY:192.0.2.1", "IP4.ROUTE[1]:dst = 192.0.2.0/30, nh = 0.0.0.0, mt = 100",
+    "IP4.ROUTE[2]:dst = 0.0.0.0/0, nh = 192.0.2.1, mt = 100", "IP4.DNS[1]:198.51.100.53",
+    "IP6.ADDRESS[1]:2001:db8::2/64", "IP6.ADDRESS[2]:fe80::1/64", "IP6.GATEWAY:fe80::ff", "IP6.DNS[1]:fe80::53", "",
+    "GENERAL.DEVICE:wlan0", "GENERAL.TYPE:wifi", "GENERAL.CONNECTION:home: 5G", "CAPABILITIES.SPEED:1020 Mb/s",
+    "IP4.ADDRESS[1]:198.51.100.7/24", "IP4.ROUTE[1]:dst = 0.0.0.0/0, nh = 198.51.100.1, mt = 600", "",
+    "GENERAL.DEVICE:vdi-test", "GENERAL.TYPE:wireguard", "GENERAL.CONNECTION:vdi-test", "CAPABILITIES.SPEED:unknown",
+    "IP4.ADDRESS[1]:10.7.0.2/32", "IP4.GATEWAY:", "",
+    "GENERAL.DEVICE:eth0", "GENERAL.TYPE:ethernet", "GENERAL.CONNECTION:", "",
+].join("\n"));
+assert.deepStrictEqual(nm.eth1, { type: "ethernet", connection: "Wired connection 3", speed: 1000, v4: ["192.0.2.2/30"], v6: ["2001:db8::2/64"], gateway: "192.0.2.1", gateway6: "fe80::ff", dns: ["198.51.100.53", "fe80::53"], metric: 100 });
+assert.deepStrictEqual([nm.wlan0.connection, nm.wlan0.speed, nm.wlan0.metric], ["home: 5G", 1020, 600]);
+assert.deepStrictEqual([nm["vdi-test"].speed, nm["vdi-test"].metric, nm["vdi-test"].v4], [0, null, ["10.7.0.2/32"]]);
+// the default route's link first; tunnels and links without a connection are no uplinks
+assert.deepStrictEqual(uplinks(nm), ["eth1", "wlan0"]);
+assert.deepStrictEqual(uplinks(Object.assign({}, nm, { eth1: Object.assign({}, nm.eth1, { metric: 700 }) })), ["wlan0", "eth1"]);
+assert.deepStrictEqual(uplinks({}), []);
+
+const aps = wifiLinks(":wlan0:2412 MHz:40:neighbour\n*:wlan0:5220 MHz:88:home:net\n*:wlan1:5975 MHz:61:six\n*:wlan2:2437 MHz:12:old\n");
+assert.deepStrictEqual(aps, { wlan0: { ssid: "home:net", signal: 88, band: "5 GHz" }, wlan1: { ssid: "six", signal: 61, band: "6 GHz" }, wlan2: { ssid: "old", signal: 12, band: "2.4 GHz" } });
+assert.deepStrictEqual(wifiLinks(""), {});
+
+assert.strictEqual(publicIp("203.0.113.7\n"), "203.0.113.7");
+assert.strictEqual(publicIp("2001:db8::7"), "2001:db8::7");
+assert.strictEqual(publicIp(""), "");
+assert.strictEqual(publicIp("<html>"), "");
+assert.strictEqual(publicIp("deadbeef"), "");
 
 const temp = temperature(`{"text":"<span size='130%' color='#fab387'>X</span> 57°","class":"good","tooltip":"t"}\n`);
 assert.deepStrictEqual(temp, { cls: "good", tip: "t", value: 57 });
 assert.strictEqual(temperature(""), null);
 
-const ts = vpn(`{"text":"<span color='#a6e3a1'>X</span> TS","class":"up","tooltip":"Tailscale: 100.64.0.4"}\n`);
-assert.deepStrictEqual(ts, { kind: "tailscale", tip: "Tailscale: 100.64.0.4", label: "TS" });
-assert.strictEqual(vpn(`{"text":"<span>X</span>","class":"down","tooltip":"no tunnel"}\n`).label, "");
+const links = JSON.stringify([
+    { ifname: "lo", addr_info: [{ family: "inet", local: "127.0.0.1", prefixlen: 8, scope: "host" }] },
+    { ifname: "eth1", addr_info: [{ family: "inet", local: "192.0.2.24", prefixlen: 24, scope: "global" }] },
+    { ifname: "tailscale0", linkinfo: { info_kind: "tun" }, addr_info: [
+        { family: "inet", local: "100.92.17.4", prefixlen: 32, scope: "global" },
+        { family: "inet6", local: "fd7a:115c:a1e0::4", prefixlen: 128, scope: "global" },
+        { family: "inet6", local: "fe80::1", prefixlen: 64, scope: "link" }] },
+    { ifname: "wg-work", linkinfo: { info_kind: "wireguard" }, addr_info: [{ family: "inet", local: "10.7.0.2", prefixlen: 32, scope: "global" }] },
+    { ifname: "wg-down", linkinfo: { info_kind: "wireguard" }, addr_info: [] },
+    { ifname: "wg-home", linkinfo: { info_kind: "wireguard" }, addr_info: [{ family: "inet", local: "10.8.0.2", prefixlen: 24, scope: "global" }] },
+    { ifname: "virbr0", linkinfo: { info_kind: "bridge" }, addr_info: [{ family: "inet", local: "192.168.122.1", prefixlen: 24, scope: "global" }] }
+]);
+assert.deepStrictEqual(tunnels(links), [
+    { dev: "wg-home", kind: "wireguard", v4: ["10.8.0.2/24"], v6: [] },
+    { dev: "wg-work", kind: "wireguard", v4: ["10.7.0.2/32"], v6: [] },
+    { dev: "tailscale0", kind: "tailscale", v4: ["100.92.17.4/32"], v6: ["fd7a:115c:a1e0::4/128"] }
+]);
+// tailscale down keeps tailscale0 without addresses
+assert.deepStrictEqual(tunnels(JSON.stringify([{ ifname: "tailscale0", linkinfo: { info_kind: "tun" }, addr_info: [] }])), []);
+assert.deepStrictEqual(tunnels(""), []);
+
+const tsNow = Date.parse("2027-01-01T00:00:00Z");
+const tsStatus = tailscale(JSON.stringify({
+    BackendState: "Running",
+    CurrentTailnet: { Name: "example.org" },
+    MagicDNSSuffix: "tail1234.ts.net",
+    Health: ["no DERP home"],
+    Self: { DNSName: "desk.tail1234.ts.net.", HostName: "Desk", TailscaleIPs: ["fd7a:115c:a1e0::4", "100.92.17.4"], KeyExpiry: "2027-01-10T00:00:00Z" },
+    Peer: {
+        a: { DNSName: "nas.tail1234.ts.net.", Online: true, Active: true, CurAddr: "192.0.2.9:41641", Relay: "fra", RxBytes: 10, TxBytes: 5 },
+        b: { DNSName: "phone.tail1234.ts.net.", Online: true, Active: true, CurAddr: "", Relay: "fra", RxBytes: 900, TxBytes: 100 },
+        c: { DNSName: "", HostName: "exit", Online: true, Active: false, ExitNode: true },
+        d: { DNSName: "old.tail1234.ts.net.", Online: false, Active: false }
+    }
+}), tsNow);
+assert.deepStrictEqual(tsStatus, {
+    state: "Running",
+    tailnet: "example.org",
+    name: "desk",
+    ip: "100.92.17.4",
+    exitNode: "exit",
+    online: 3,
+    total: 4,
+    active: [
+        { name: "phone", direct: false, relay: "fra", rx: 900, tx: 100 },
+        { name: "nas", direct: true, relay: "fra", rx: 10, tx: 5 }
+    ],
+    health: ["no DERP home"],
+    expiry: 9 * 86400000
+});
+// stopped: no peers, no addresses, no key expiry
+const tsStopped = tailscale(JSON.stringify({ BackendState: "Stopped", MagicDNSSuffix: "tail1234.ts.net", Self: { HostName: "desk" }, Peer: null, Health: null }), tsNow);
+assert.deepStrictEqual([tsStopped.state, tsStopped.tailnet, tsStopped.name, tsStopped.ip, tsStopped.exitNode, tsStopped.total, tsStopped.expiry],
+    ["Stopped", "tail1234.ts.net", "desk", "", "", 0, Infinity]);
+assert.strictEqual(tailscale("", tsNow), null);
 
 // freebsd: the shims' real output on vinokur
-assert.deepStrictEqual(
-    battery("POWER_SUPPLY_STATUS=Full\nPOWER_SUPPLY_CAPACITY=100\nPOWER_SUPPLY_CHARGE_FULL=3672\nPOWER_SUPPLY_CHARGE_NOW=3672\nPOWER_SUPPLY_CURRENT_NOW=0\n"),
-    { status: "Full", capacity: 100, timeTo: "Full" },
-);
+const bsdFull = battery("POWER_SUPPLY_STATUS=Full\nPOWER_SUPPLY_CAPACITY=100\nPOWER_SUPPLY_CHARGE_FULL=3664000\nPOWER_SUPPLY_CHARGE_NOW=3664000\nPOWER_SUPPLY_CURRENT_NOW=0\nPOWER_SUPPLY_VOLTAGE_MIN_DESIGN=11550000\nPOWER_SUPPLY_VOLTAGE_NOW=12482000\n");
+assert.deepStrictEqual(bsdFull, { status: "Full", capacity: 100, timeTo: "Full", watts: 0, energyNow: 42.3192, energyFull: 42.3192 });
 assert.strictEqual(
     battery("POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=50\nPOWER_SUPPLY_CHARGE_FULL=3672\nPOWER_SUPPLY_CHARGE_NOW=1836\nPOWER_SUPPLY_CURRENT_NOW=918\n").timeTo,
     "Empty in 2 h 0 min",
 );
 assert.strictEqual(battery("POWER_SUPPLY_STATUS=Not charging\nPOWER_SUPPLY_CAPACITY=80\nPOWER_SUPPLY_CHARGE_FULL=0\nPOWER_SUPPLY_CHARGE_NOW=0\nPOWER_SUPPLY_CURRENT_NOW=0\n").timeTo, "Plugged");
-const bsdMem = memInfo("MemTotal:  16006148 kB\nSwapTotal: 41943040 kB\nSwapFree:  41939736 kB\nMemAvailable: 10883782 kB\n", "");
-assert.deepStrictEqual([bsdMem.pct, bsdMem.swapPct, Math.round(bsdMem.availG * 10)], [32, 0, 104]);
+// qs-meminfo prints the ARC size after the meminfo lines, so both arguments are its output
+const bsdMemText = "MemTotal:  16006148 kB\nMemFree:   13120416 kB\nSwapTotal: 41943040 kB\nSwapFree:  41943040 kB\nMemAvailable: 13748648 kB\nsize 4 831025832\n";
+const bsdMem = memInfo(bsdMemText, bsdMemText);
+assert.deepStrictEqual([bsdMem.pct, bsdMem.swapPct, Math.round(bsdMem.arcG * 100), Math.round(bsdMem.availG * 10)], [9, 0, 77, 139]);
 assert.deepStrictEqual(backlight("amdgpu_bl0,backlight,100,100%,100\n"), { device: "amdgpu_bl0", percent: 100 });
 const bsdTemp = temperature(`{"text":"<span size='130%' color='#fab387'>󰔏</span> 78°","class":"good","tooltip":"CPU die (Tctl)   78°C\\ndev.cpu.*        78.5°C"}\n`);
 assert.deepStrictEqual([bsdTemp.cls, bsdTemp.value, bsdTemp.tip.split("\n").length], ["good", 78, 2]);
-assert.deepStrictEqual(
-    vpn(`{"text":"<span size='130%' color='#a6e3a1'>󰖂</span> TS","class":"up","tooltip":"Tailscale: 100.64.0.14"}\n`),
-    { kind: "tailscale", tip: "Tailscale: 100.64.0.14", label: "TS" },
-);
 
 assert.deepStrictEqual(
     net("kind=wifi\niface=wlan0\naddress=192.168.0.174/24\nwifi=up\nssid=AN-VA\nstrength=91\n"),
@@ -84,6 +171,22 @@ assert.deepStrictEqual(
 );
 assert.deepStrictEqual(net("wifi=down\n"), { kind: "", name: "", address: "", wifiOn: false, ssid: "", strength: 0 });
 assert.strictEqual(net("").kind, "");
+
+// netstat -ibn -f link; a down interface ends in * and one without a link address has no Address column
+assert.deepStrictEqual(netstat([
+    "Name             Mtu Network    Address              Ipkts Ierrs Idrop     Ibytes    Opkts Oerrs     Obytes  Coll",
+    "lo0            16384 <Link#1>   lo0                   2909     0     0     873983     2734     0     755084     0",
+    "wlan0           1500 <Link#2>   20:bd:1d:d7:ca:c1   263422     0     0  283219810   191662     3   34030602     0",
+    "tailscale0      1280 <Link#6>   tailscale0          190787     0     0  235136937    81450     0    7857689     0",
+    "lagg0*          1500 <Link#9>                            5     0     0        700        3     0        300     0",
+    "",
+].join("\n")), {
+    lo0: { rx: 873983, tx: 755084 },
+    wlan0: { rx: 283219810, tx: 34030602 },
+    tailscale0: { rx: 235136937, tx: 7857689 },
+    lagg0: { rx: 700, tx: 300 },
+});
+assert.deepStrictEqual(netstat(""), {});
 
 // pactl 17 -f json, one document per line as Sys.qml's reader prints them; field names as pactl prints them
 const vol = percent => ({ "front-left": { value: 0, value_percent: `${percent[0]}%`, db: "" }, "front-right": { value: 0, value_percent: `${percent[1]}%`, db: "" } });
@@ -100,19 +203,24 @@ const pulseText = [
     [
         { index: 7, driver: "protocol-native.c", sink: 4, mute: false, volume: vol([100, 100]), properties: { "application.name": "qs-probe", "media.name": "/dev/zero" } },
     ],
+    [],
 ].map(doc => JSON.stringify(doc)).join("\n") + "\n";
 const audio = pulse(pulseText);
+assert.deepStrictEqual([audio.sink, audio.source], ["oss_output.dsp4", "oss_input.dsp4"]);
+assert.deepStrictEqual(audio.nodes.map(n => n.key), ["sink 0", "sink 4", "source 5", "source 4", "sink-input 7"]);
+const [, bsdSink, , bsdMic, bsdStream] = audio.nodes;
 assert.deepStrictEqual(
-    [audio.sink.kind, audio.sink.id, audio.sink.description, audio.sink.audio, audio.sink.properties["device.icon_name"]],
+    [bsdSink.kind, bsdSink.name, bsdSink.description, bsdSink.audio, bsdSink.properties["device.icon-name"]],
     ["sink", "oss_output.dsp4", "4 - Realtek ALC285 (Internal Analog)", { volume: 0.45, muted: false }, "audio-card"],
 );
-assert.deepStrictEqual([audio.source.kind, audio.source.id, audio.source.audio], ["source", "oss_input.dsp4", { volume: 0.32, muted: true }]);
-assert.deepStrictEqual(audio.streams.map(s => [s.kind, s.id, s.name, s.description, s.audio.volume]), [["sink-input", "7", "/dev/zero", "qs-probe", 1]]);
+assert.deepStrictEqual([bsdMic.isSink, bsdMic.isStream, bsdMic.audio], [false, false, { volume: 0.32, muted: true }]);
+assert.deepStrictEqual(
+    [bsdStream.name, bsdStream.description, bsdStream.isSink, bsdStream.isStream, bsdStream.peer, bsdStream.audio.volume],
+    ["/dev/zero", "qs-probe", true, true, "sink 4", 1],
+);
 // no server: pactl prints nothing, so every line is empty
-assert.deepStrictEqual(pulse("\n\n\n\n"), { sink: null, source: null, streams: [] });
-assert.deepStrictEqual(pulse(""), { sink: null, source: null, streams: [] });
-// a default the lists do not have (a sink being torn down)
-assert.strictEqual(pulse(pulseText.replace('"default_sink_name":"oss_output.dsp4"', '"default_sink_name":"gone"')).sink, null);
+assert.deepStrictEqual(pulse("\n\n\n\n\n"), { sink: "", source: "", nodes: [] });
+assert.deepStrictEqual(pulse(""), { sink: "", source: "", nodes: [] });
 
 const apps = [
     { title: "Blender", usage: 0, fields: ["Blender", "3D modeling", ""] },
@@ -155,6 +263,32 @@ assert.strictEqual(sanitizeBody(undefined), "");
 
 assert.strictEqual(syncKey({ "x-canonical-private-synchronous": "volume" }), "volume");
 assert.strictEqual(syncKey({}), "");
+
+// newest first in; one entry per app and sender, critical first, low last
+const note = (id, appName, summary, urgency, body = "") => ({ id, appName, desktopEntry: "", summary, body, urgency });
+const inbox = [
+    note(6, "System", "Updates available", 0, "12 packages"),
+    note(5, "Signal", "Mara", 1, "I can bring the harness"),
+    note(4, "Mail", "Invoice", 1, "November is ready"),
+    note(3, "Signal", "Mara", 1, "Still on for 7?"),
+    note(2, "Signal", "Jonas", 1, "Hi"),
+    note(1, "Timer", "Tea", 2, "done"),
+];
+const entries = entriesOf(inbox);
+assert.deepStrictEqual(entries.map(e => e.items.map(n => n.id)), [[1], [5, 3], [4], [2], [6]]);
+assert.deepStrictEqual(entries.map(e => e.level), ["critical", "normal", "normal", "normal", "low"]);
+assert.strictEqual(entries[1].newest.id, 5);
+assert.strictEqual(new Set(entries.map(e => e.key)).size, entries.length);
+// a sender's critical message never hides in a normal conversation
+assert.strictEqual(entriesOf([note(2, "Signal", "Mara", 2), note(1, "Signal", "Mara", 1)]).length, 2);
+// the key survives new messages and the loss of old ones
+assert.strictEqual(entriesOf(inbox.slice(1, 2))[0].key, entries[1].key);
+const found = query => entries.filter(e => matchesEntry(e, query)).map(e => e.newest.id);
+assert.deepStrictEqual(found(""), [1, 5, 4, 2, 6]);
+assert.deepStrictEqual(found("signal"), [5, 2]);
+assert.deepStrictEqual(found("MARA 7"), [5]);
+assert.deepStrictEqual(found("nothing"), []);
+assert.deepStrictEqual(entriesOf([]), []);
 
 const groups = groupByApp([
     { appName: "Mail", desktopEntry: "", id: 3 },

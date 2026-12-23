@@ -24,6 +24,8 @@ PanelWindow {
     readonly property int wallIndex: mod(wallStep, pool.length)
     property var walls: ({})
     property var chosen: ({})
+    // freebsd: wallpaper path to its 960 px copy, see "wallpaper thumbs"; a new image has none until the next open
+    property var thumbs: ({})
     property bool touched: false
     property bool peek: false
     property bool shuffle: false
@@ -78,6 +80,10 @@ PanelWindow {
         return list[Math.max(0, chosen[id] ?? 0)] ?? "";
     }
 
+    function view(path) {
+        return thumbs[path] || path;
+    }
+
     function pretty(path) {
         return path.split("/").pop()
             .replace(/\.[^.]+$/, "")
@@ -101,7 +107,8 @@ PanelWindow {
         themeMotion.enabled = false;
         wallMotion.enabled = false;
         themeStep = Math.max(0, themes.findIndex(t => t.id === activeTheme));
-        wallStep = Math.max(0, chosen[theme.id] ?? 0);
+        // activeTheme, not theme.id: onActiveThemeChanged runs this while the window is still being built and theme is unset
+        wallStep = Math.max(0, chosen[activeTheme] ?? 0);
         themeMotion.enabled = true;
         wallMotion.enabled = true;
         touched = false;
@@ -189,13 +196,15 @@ PanelWindow {
 
         property var found: ({})
         property var picked: ({})
+        property var small: ({})
 
         running: true
         command: [Tools.wallpaper, "list", root.output, ...root.themes.map(t => t.id)]
         stdout: SplitParser {
             onRead: line => {
-                const [id, mark, path] = line.split("\t");
+                const [id, mark, path, thumb] = line.split("\t");
                 if (!path) return;
+                if (thumb) lister.small[path] = thumb;
                 const list = lister.found[id] ?? (lister.found[id] = []);
                 if (mark === "1") lister.picked[id] = list.length;
                 list.push(path);
@@ -203,14 +212,16 @@ PanelWindow {
         }
         // runs again on every open; replacing an unchanged list would rebuild the cards and decode everything again
         onExited: {
-            const same = JSON.stringify([found, picked]) === JSON.stringify([root.walls, root.chosen]);
+            const same = JSON.stringify([found, picked, small]) === JSON.stringify([root.walls, root.chosen, root.thumbs]);
             if (!same) {
+                root.thumbs = small;
                 root.walls = found;
                 root.chosen = picked;
                 root.reset();
             }
             found = {};
             picked = {};
+            small = {};
         }
     }
 
@@ -279,7 +290,7 @@ PanelWindow {
 
             anchors.fill: parent
             visible: false
-            source: root.current !== "" ? "file://" + root.current : ""
+            source: root.current !== "" ? "file://" + root.view(root.current) : ""
             sourceSize.width: 480
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -321,6 +332,20 @@ PanelWindow {
             onClicked: root.switcher.open = false
         }
 
+        // freebsd: every wallpaper decoded once at startup and held, so no card opens black while vinokur decodes it;
+        // same Card, so the same cache key. ponytail: about 2 MB per wallpaper, held for good
+        Repeater {
+            // spread, Qt's JS engine has no Array.flat()
+            model: [].concat(...Object.values(root.walls))
+
+            delegate: Card {
+                required property string modelData
+
+                visible: false
+                source: root.view(modelData)
+            }
+        }
+
         // the other themes, each with its remembered wallpaper
         Repeater {
             model: root.themes
@@ -341,7 +366,7 @@ PanelWindow {
                 y: root.midY + Math.sign(q) * root.at(root.themeY, q) - height / 2
                 opacity: 1 - Math.max(0, Math.abs(q) - 1)
                 slant: Math.min(1, Math.abs(q))
-                source: Math.abs(q) < 1.9 ? root.shownFor(modelData.id) : ""
+                source: Math.abs(q) < 1.9 ? root.view(root.shownFor(modelData.id)) : ""
 
                 Stripes {
                     card: themeCard
@@ -379,7 +404,7 @@ PanelWindow {
                 flatY: root.midY + Math.sign(q) * root.at(root.themeY, q) - flatHeight / 2
                 fade: (middle ? 1 : 1 - Math.min(1, root.themeShift * 2)) * (1 - Math.max(0, Math.abs(p) - 2))
                 slant: Math.min(1, Math.abs(q))
-                source: Math.abs(p) < 3 ? modelData : ""
+                source: Math.abs(p) < 3 ? root.view(modelData) : ""
                 theta: -Math.sign(p) * root.at(root.wallTheta, p)
                 arc: root.ringArc * root.at(root.wallScale, p)
                 cardHeight: root.ringHeight * root.at(root.wallScale, p)
