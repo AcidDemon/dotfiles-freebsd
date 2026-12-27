@@ -535,8 +535,8 @@
   "work-dark": {
     "author": "https://github.com/vinceliuice/WhiteSur-gtk-theme",
     "border": [
-      "#0a84ff",
-      "#0a84ff"
+      "#6f8fb0",
+      "#66949c"
     ],
     "colors": {
       "base00": "#333333",
@@ -546,13 +546,13 @@
       "base04": "#5e5e5e",
       "base05": "#dedede",
       "base06": "#dadada",
-      "base07": "#0a84ff",
+      "base07": "#6f8fb0",
       "base08": "#ca6d6c",
       "base09": "#c78755",
       "base0A": "#cea860",
       "base0B": "#7ea768",
       "base0C": "#66949c",
-      "base0D": "#0a84ff",
+      "base0D": "#6f8fb0",
       "base0E": "#94689a",
       "base0F": "#c46d95",
       "crust": "#242424",
@@ -564,8 +564,8 @@
       "overlay2": "#9a9a9a",
       "pink": "#c46d95",
       "rosewater": "#dadada",
-      "sapphire": "#0a84ff",
-      "sky": "#0a84ff",
+      "sapphire": "#6f8fb0",
+      "sky": "#6f8fb0",
       "subtext0": "#ababab",
       "subtext1": "#bcbcbc"
     },
