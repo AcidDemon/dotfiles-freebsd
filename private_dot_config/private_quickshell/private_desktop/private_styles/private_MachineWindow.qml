@@ -335,8 +335,10 @@ PanelWindow {
 
         stdout: StdioCollector {
             onStreamFinished: {
-                const rows = text.split("\n").map(line => line.split("\t")).filter(row => row.length === 3);
-                root.wallpaper = (rows.find(row => row[1] === "1") ?? rows[0])?.[2] ?? "";
+                // freebsd: a fourth column names the 960 px copy, see "wallpaper thumbs"; empty until it is made
+                const rows = text.split("\n").map(line => line.split("\t")).filter(row => row.length >= 3);
+                const row = rows.find(row => row[1] === "1") ?? rows[0];
+                root.wallpaper = row?.[3] || row?.[2] || "";
             }
         }
     }
