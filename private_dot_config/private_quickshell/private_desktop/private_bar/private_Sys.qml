@@ -23,7 +23,10 @@ Singleton {
     property int backlightTarget: 0
     // picked in the bar's media card; while it runs, the bar, the lock screen and the notifications follow it
     property var chosen: null
+    // shown instead of the real one in the style pictures
+    property var samplePlayer: null
     readonly property var player: {
+        if (samplePlayer) return samplePlayer;
         const players = Mpris.players.values;
         if (chosen && players.includes(chosen)) return chosen;
         const isProxy = p => p.dbusName.endsWith(".playerctld");
@@ -176,8 +179,9 @@ Singleton {
     // freebsd: pactl subscribe stands in for the pipewire node signals. The loop outlives
     // pulseaudio restarts, and its "start" line reads the state on every (re)connect.
     // LC_ALL=C: pactl gettext-translates the event lines (and the JSON "db" strings)
+    // pictures.qml reads once, a subscription would outlive it
     Process {
-        command: ["sh", "-c", "while :; do echo start; LC_ALL=C \"$0\" subscribe; sleep 2; done", Tools.pactl]
+        command: Quickshell.env("QS_PICTURES_DIR") ? ["echo", "start"] : ["sh", "-c", "while :; do echo start; LC_ALL=C \"$0\" subscribe; sleep 2; done", Tools.pactl]
         running: true
         stdout: SplitParser {
             onRead: line => {

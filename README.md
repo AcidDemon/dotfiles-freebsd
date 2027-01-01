@@ -95,7 +95,14 @@ wheel per part. Arrows or `hjkl` turn every wheel to the next family, `1`-`6` ju
 to one, `Tab` selects a single wheel and `F` holds it. `Space` spins to a random
 family, `Shift+Space` to a random mix, `Return` keeps the result and `Escape` drops
 it. `T` lets a spin change the theme too, `D` spins once a day when the shell
-starts, and `qs-styles spin` spins at once. The choices live in
+starts, and `qs-styles spin` spins at once.
+
+The cards are pictures of the real styles in the current theme, at the size of the
+screen. `qs-style-pictures` draws them in a second quickshell (`pictures.qml`) the
+first time a theme is shown and keeps them in `~/.cache/quickshell-styles/`. They are
+drawn again when the QML changes.
+
+The choices live in
 `~/.local/state/quickshell/by-shell/<id>/` (`bar-style.json`,
 `launcher-style.json`, `notifications.json`, `style-machine.json`); the lock screen
 and power menu styles in `~/.local/state/quickshell/session-style.json`, because the

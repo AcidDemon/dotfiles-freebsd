@@ -2,17 +2,16 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import qs.bar
 import qs.theme
 import "../notifications/styles/orrery"
 
 // The Horizon's clock dial in the middle of the screen, the actions as sectors of a ring around it.
 // The dial's arm points at the chosen sector; for Reboot and Shutdown it sweeps once round the ticked rim.
-PanelWindow {
+Item {
     id: root
 
-    required property ShellScreen modelData
+    required property var screen
 
     // freebsd: no suspend or hibernate, the firmware has no S3 and no S4BIOS (see PowerWindow)
     readonly property var actions: [
@@ -176,19 +175,6 @@ PanelWindow {
         else return false;
         return true;
     }
-
-    screen: modelData
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.namespace: "logout_dialog"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     onFocusIndexChanged: idle = false
 

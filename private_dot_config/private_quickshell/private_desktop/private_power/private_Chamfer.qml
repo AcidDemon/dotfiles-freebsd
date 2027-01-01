@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Wayland
 import qs.bar
 import qs.theme
 import "../notifications/styles/chamfer"
@@ -8,10 +7,10 @@ import "../notifications/styles/chamfer"
 // Four plates hang on cables from a rail bolted to the top of the screen and sway around their rail, like signs in a draught.
 // The chosen one settles, tips its foot toward you and lights; its cable pulls it up into the rail to run the action.
 // Reboot and Shutdown wind up slowly first, so Esc or any arrow drops them back before anything happens.
-PanelWindow {
+Item {
     id: root
 
-    required property ShellScreen modelData
+    required property var screen
 
     // freebsd: no suspend or hibernate, the firmware has no S3 and no S4BIOS (see PowerWindow)
     readonly property var actions: [
@@ -34,7 +33,7 @@ PanelWindow {
     readonly property real cable: Math.round(k < 1 ? Math.max(370 * u, height * 0.6 - railY - tileH) : 370 * u)
     readonly property real cableIn: Math.round(28 * u)
     readonly property real rowW: actions.length * tileW + (actions.length - 1) * gap
-    readonly property real left: mid - rowW / 2
+    readonly property real rowLeft: mid - rowW / 2
     readonly property real tipAngle: 9
 
     property int focusIndex: -1
@@ -46,7 +45,7 @@ PanelWindow {
     property real show: opened ? 1 : 0
 
     function tileX(i) {
-        return left + i * (tileW + gap);
+        return rowLeft + i * (tileW + gap);
     }
 
     function fire(i) {
@@ -117,19 +116,6 @@ PanelWindow {
         else return false;
         return true;
     }
-
-    screen: modelData
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.namespace: "logout_dialog"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     Component.onCompleted: opened = true
 

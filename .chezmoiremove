@@ -12,3 +12,6 @@
 .config/hypr/assets
 bin/awww-random
 bin/cliphist-rofi
+# Replaced when the Style Machine got pictures of the real styles.
+.config/quickshell/desktop/power/PowerWindow.qml
+.config/quickshell/desktop/styles/Minis.js

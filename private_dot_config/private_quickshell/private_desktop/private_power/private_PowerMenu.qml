@@ -1,9 +1,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.bar
 import qs.theme
 
+// The windows every power menu shares, one per screen. A style is an Item here with `required property var screen`;
+// it sets Power.open to close and may offer `topMargin` to start further down.
 Scope {
     id: root
 
@@ -19,16 +22,42 @@ Scope {
         active: Power.open
 
         Variants {
-            id: windows
+            model: Quickshell.screens
 
-            // freebsd: bound once built; bound in place, Qt 6.11 sets it before the delegate and Variants warns that it has none
-            Component.onCompleted: model = Qt.binding(() => Quickshell.screens)
-            delegate: {
-                const style = Qt.createComponent(Qt.resolvedUrl(`${SessionStyle.powerFile}.qml`), Component.PreferSynchronous, windows);
-                return style.status === Component.Ready ? style : classic;
+            PanelWindow {
+                id: window
+
+                required property ShellScreen modelData
+
+                screen: modelData
+                anchors {
+                    top: true
+                    bottom: true
+                    left: true
+                    right: true
+                }
+                margins.top: style.item?.topMargin ?? 0
+                exclusionMode: ExclusionMode.Ignore
+                color: "transparent"
+                // keeps the blur rules both compositors already have for wlogout
+                WlrLayershell.namespace: "logout_dialog"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+                Loader {
+                    id: style
+
+                    anchors.fill: parent
+                    focus: true
+                    Component.onCompleted: setSource(Qt.resolvedUrl(`${SessionStyle.powerFile}.qml`), { screen: window.modelData })
+                    // a style that fails to load would leave an invisible window holding the keyboard
+                    onStatusChanged: {
+                        if (status !== Loader.Error) return;
+                        if (source.toString().endsWith("/Classic.qml")) Power.open = false;
+                        else setSource(Qt.resolvedUrl("Classic.qml"), { screen: window.modelData });
+                    }
+                }
             }
-
-            property Component classic: PowerWindow {}
         }
     }
 }
